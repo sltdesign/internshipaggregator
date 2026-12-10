@@ -1,6 +1,6 @@
-# Internly — Internship Aggregator
+# BUDDY — Your Internship Discovery Companion
 
-An India-first, student-focused internship discovery platform. Internly collects listings from permitted company career pages and official ATS job-board endpoints, lets students search and save opportunities, and redirects applicants to the original application page.
+An India-first, student-focused internship discovery platform. BUDDY collects listings from permitted company career pages and official ATS job-board endpoints, lets students search and save opportunities, and redirects applicants to the original application page.
 
 ## Current MVP features
 
@@ -36,7 +36,7 @@ Requirements: Docker Desktop with Linux containers enabled.
 3. Open the web app at http://localhost:5173.
 4. Open API documentation at http://localhost:8000/docs.
 
-The API container waits for PostgreSQL to become healthy. SQLAlchemy creates the MVP tables at API startup.
+The API container waits for PostgreSQL to become healthy. SQLAlchemy creates the MVP tables at API startup. The `/health` endpoint checks both the API process and database connection.
 
 ## Run backend without Docker
 
@@ -82,13 +82,13 @@ Set VITE_API_URL if the API is not at http://localhost:8000.
 | POST | /admin/ingest/lever/{site} | Import from a permitted Lever site |
 | GET | /admin/ingestion-logs | View recent ingestion runs |
 
-Admin ingestion endpoints require INGESTION_API_KEY configured on the server. The MVP currently accepts this key as a query parameter; move it to a protected header/secret-management flow before public deployment.
+Admin ingestion endpoints require `INGESTION_API_KEY` configured on the server and supplied using the `X-Ingestion-Key` HTTP header. Never put this key in a URL or expose it in browser-side code.
 
 ## Ingestion limitations
 
 The Greenhouse and Lever adapters are opt-in. Configure a board/site only after confirming that the source permits this use. Public accessibility is not blanket permission to republish. Respect provider terms, rate limits, robots policies and access controls. Do not scrape behind logins or bypass CAPTCHAs.
 
-The current adapters filter titles containing “intern”. The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring. No third-party boards have been enabled by default.
+The current adapters filter titles containing “intern”. Each board/site must be explicitly configured and reviewed before use; no third-party boards are enabled by default. The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring.
 
 ## Before production
 
@@ -100,7 +100,29 @@ This is a functional MVP scaffold, not a production-certified service. Before pu
 - Add admin roles and move ingestion secrets out of query strings.
 - Move ingestion to a scheduled worker/queue and use per-source polling policies.
 - Add source permissions/terms review, robust deduplication and stale-listing expiry.
-- Add automated integration tests, CI, observability and deployment health checks.
+- Expand automated integration tests, CI, observability and deployment health checks.
 - Build and test in the target hosting environment.
 
 Never commit real credentials, API keys, database passwords, access tokens or personal data.
+
+
+## Local ingestion smoke test
+
+After starting the stack, you can import from a Greenhouse board or Lever site that you are authorized to use. Run these commands from a terminal, replacing the board/site token with a reviewed source:
+
+```bash
+curl -X POST "http://localhost:8000/admin/ingest/greenhouse/BOARD_TOKEN" \
+  -H "X-Ingestion-Key: local-ingestion-key-change-me"
+
+curl -X POST "http://localhost:8000/admin/ingest/lever/SITE_NAME" \
+  -H "X-Ingestion-Key: local-ingestion-key-change-me"
+```
+
+Check the import history with:
+
+```bash
+curl "http://localhost:8000/admin/ingestion-logs" \
+  -H "X-Ingestion-Key: local-ingestion-key-change-me"
+```
+
+The local key above is only for the Docker development environment. Use a unique, high-entropy secret outside local development.
