@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
-const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8000" : "");
+const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8000" : window.location.protocol === "file:" ? "https://buddy.onrender.com" : "");
 type User = { id:string; email:string; full_name:string; college_name?:string|null; degree?:string|null; graduation_year?:number|null; location?:string|null; skills:string[] };
 type Internship = { id:string; company_name:string; title:string; description?:string|null; location?:string|null; work_mode:string; stipend_min?:number|null; stipend_max?:number|null; stipend_currency:string; duration?:string|null; application_url:string; source_name:string; source_url?:string|null; deadline?:string|null; created_at:string };
 type Preferences = { instantAlerts:boolean; dailyDigest:boolean; digestTime:string };
