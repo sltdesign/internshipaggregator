@@ -4,6 +4,18 @@ import asyncio
 import httpx
 
 
+def parse_timestamp(value) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        # Lever timestamps are Unix milliseconds.
+        return datetime.fromtimestamp(value / 1000, timezone.utc)
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
 def infer_work_mode(location: str | None, description: str | None = None) -> str:
     place = (location or "").lower()
     details = (description or "").lower()
@@ -36,7 +48,7 @@ async def fetch_greenhouse(board_token: str) -> list[dict]:
             "description": job.get("content"), "location": (job.get("location") or {}).get("name"),
             "work_mode": infer_work_mode((job.get("location") or {}).get("name"), job.get("content")),
             "application_url": link, "source_url": link, "source_name": f"Greenhouse:{board_token}",
-            "posted_at": datetime.now(timezone.utc),
+            "posted_at": parse_timestamp(job.get("updated_at")),
         })
     return output
 
@@ -83,8 +95,7 @@ async def fetch_lever(site: str) -> list[dict]:
                     "application_url": link,
                     "source_url": link,
                     "source_name": f"Lever:{site}",
-                    "posted_at": datetime.fromtimestamp(job["createdAt"] / 1000, timezone.utc)
-                    if isinstance(job.get("createdAt"), (int, float)) else None,
+                    "posted_at": parse_timestamp(job.get("createdAt")),
                 })
 
             if len(payload) < limit:
