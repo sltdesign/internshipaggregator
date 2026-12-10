@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl
 
 class RegisterRequest(BaseModel):
@@ -34,7 +35,7 @@ class InternshipCreate(BaseModel):
     title: str = Field(min_length=2, max_length=250)
     description: str | None = None
     location: str | None = None
-    work_mode: str = "onsite"
+    work_mode: Literal["remote", "hybrid", "onsite"] = "onsite"
     stipend_min: float | None = Field(default=None, ge=0)
     stipend_max: float | None = Field(default=None, ge=0)
     stipend_currency: str = Field(default="INR", min_length=3, max_length=3)
