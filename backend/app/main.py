@@ -178,26 +178,40 @@ async def run_ingestion(source_name: str, records: list[dict], db: Session):
     db.add(log)
     db.commit()
     created = 0
+    expired = 0
     try:
+        seen_ids = {str(record["external_id"]) for record in records if record.get("external_id") is not None}
         for record in records:
-            external_id = record.get("external_id")
+            external_id = str(record.get("external_id")) if record.get("external_id") is not None else None
             existing = db.scalar(select(Internship).where(
                 Internship.source_name == source_name,
                 Internship.external_id == external_id,
             )) if external_id else None
             if existing:
-                for field in ("title", "description", "location", "application_url"):
-                    setattr(existing, field, record.get(field))
+                for field in ("company_name", "title", "description", "location", "work_mode", "application_url", "source_url", "posted_at"):
+                    if field in record:
+                        setattr(existing, field, record[field])
+                existing.is_active = True
                 existing.updated_at = datetime.now(timezone.utc)
             else:
                 db.add(Internship(**record))
                 created += 1
+
+        # ATS responses are treated as full snapshots. Listings absent from a
+        # successful snapshot are deactivated instead of being shown forever.
+        source_items = db.scalars(select(Internship).where(Internship.source_name == source_name)).all()
+        for item in source_items:
+            if item.external_id and str(item.external_id) not in seen_ids and item.is_active:
+                item.is_active = False
+                item.updated_at = datetime.now(timezone.utc)
+                expired += 1
+
         log.status = "success"
         log.records_found = len(records)
         log.records_created = created
         log.finished_at = datetime.now(timezone.utc)
         db.commit()
-        return {"source": source_name, "found": len(records), "created": created}
+        return {"source": source_name, "found": len(records), "created": created, "deactivated": expired}
     except Exception as exc:
         db.rollback()
         log.status = "failed"
