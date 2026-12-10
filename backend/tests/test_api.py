@@ -114,3 +114,40 @@ def test_health_endpoint_checks_database(client):
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "database": "connected"}
+
+
+
+def test_source_sync_updates_existing_and_deactivates_missing_listings(client, monkeypatch):
+    batches = [
+        [
+            {"external_id": "101", "company_name": "Acme", "title": "Backend Intern", "location": "Remote",
+             "work_mode": "remote", "application_url": "https://example.com/101", "source_url": "https://example.com/101",
+             "source_name": "Greenhouse:acme"},
+            {"external_id": "102", "company_name": "Acme", "title": "Design Intern", "location": "Office",
+             "work_mode": "onsite", "application_url": "https://example.com/102", "source_url": "https://example.com/102",
+             "source_name": "Greenhouse:acme"},
+        ],
+        [
+            {"external_id": "101", "company_name": "Acme", "title": "Backend Intern - Updated", "location": "Remote",
+             "work_mode": "remote", "application_url": "https://example.com/101", "source_url": "https://example.com/101",
+             "source_name": "Greenhouse:acme"},
+        ],
+    ]
+
+    async def fake_fetch_greenhouse(_board):
+        return batches.pop(0)
+
+    monkeypatch.setattr(main, "fetch_greenhouse", fake_fetch_greenhouse)
+    headers = {"X-Ingestion-Key": "test-ingestion-key"}
+    first = client.post("/admin/ingest/greenhouse/acme", headers=headers)
+    assert first.status_code == 200
+    assert first.json()["created"] == 2
+
+    second = client.post("/admin/ingest/greenhouse/acme", headers=headers)
+    assert second.status_code == 200
+    assert second.json()["created"] == 0
+    assert second.json()["deactivated"] == 1
+
+    listings = client.get("/internships").json()
+    assert len(listings) == 1
+    assert listings[0]["title"] == "Backend Intern - Updated"
