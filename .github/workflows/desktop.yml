@@ -1,0 +1,47 @@
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "frontend/**"
+      - "package.json"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            command: npm run dist:win
+          - os: macos-latest
+            command: npm run dist:mac
+          - os: ubuntu-latest
+            command: npm run dist:linux
+    runs-on: \${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install desktop dependencies
+        run: npm install
+      - name: Build installer
+        run: \${{ matrix.command }}
+        env:
+          VITE_API_URL: \${{ vars.BUDDY_API_URL || 'https://buddy.onrender.com' }}
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: buddy-desktop-\${{ runner.os }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
