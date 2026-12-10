@@ -5,6 +5,9 @@ from typing import Optional
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
@@ -82,8 +85,14 @@ def check_ingestion_key(key: str | None):
         raise HTTPException(status_code=401, detail="Invalid ingestion key")
 
 
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
 @app.get("/", tags=["system"])
 def root():
+    index_file = STATIC_DIR / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
     return {"name": APP_NAME, "status": "running", "docs": "/docs"}
 
 
@@ -351,3 +360,9 @@ def ingestion_logs(key: str | None = Header(default=None, alias="X-Ingestion-Key
         "records_created": x.records_created, "error_message": x.error_message,
         "started_at": x.started_at, "finished_at": x.finished_at,
     } for x in logs]
+
+
+# In the production image, serve React from the same origin as the API.
+# API routes registered above take precedence over this mount.
+if STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="buddy-web")
