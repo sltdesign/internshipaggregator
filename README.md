@@ -1,87 +1,106 @@
-# Internship Aggregator
+# Internly — Internship Aggregator
 
-A student-first internship discovery platform, starting with India.
+An India-first, student-focused internship discovery platform. Internly collects listings from permitted company career pages and official ATS job-board endpoints, lets students search and save opportunities, and redirects applicants to the original application page.
 
-The platform continuously collects internship listings from permitted public sources and official job-board/ATS feeds, normalizes and deduplicates them, checks freshness, and sends students to the original application page.
+## Current MVP features
 
-## Product principles
+- Student registration and login with signed JWT access tokens.
+- Student profile fields: name, college, degree, graduation year, location and skills.
+- Internship discovery with keyword, location, company, work-mode and stipend filters.
+- Internship detail endpoint and original-source application links.
+- Save/unsave internships and view a student's saved list.
+- Opt-in Greenhouse and Lever public job-board adapters.
+- Ingestion logs and interactive API documentation.
+- React + TypeScript web interface.
+- PostgreSQL + Docker Compose development environment.
 
-- **Internships only** for the initial release.
-- **India first**, with international coverage planned for a later phase.
-- **Aggregator, not recruiter marketplace:** employers do not need to post listings manually.
-- **Apply at source:** every listing retains its original source and application URL.
-- **Trust and freshness:** preserve provenance, record fetch history, and expire stale listings.
-- **Responsible collection:** use official APIs/feeds or permitted public pages; respect source terms, rate limits, robots policies, and access controls.
+## Stack
 
-## Initial technology
+- Frontend: React, TypeScript, Vite
+- Backend: Python 3.12, FastAPI, SQLAlchemy 2.x
+- Database: PostgreSQL 16
+- Ingestion: HTTPX adapters for permitted Greenhouse and Lever board endpoints
+- Containers: Docker Compose
 
-- Python 3.12+
-- FastAPI
-- PostgreSQL
-- SQLAlchemy 2.x and Alembic
-- Pydantic
-- HTTPX
-- Pytest
-- Docker (development and deployment)
+## Run the complete app locally
 
-A modular monolith is the starting architecture. Ingestion workers can be scaled separately as source coverage grows. Redis and Celery can be introduced when scheduled ingestion volume requires them.
+Requirements: Docker Desktop with Linux containers enabled.
 
-## Repository layout
+1. Clone this repository.
+2. From the repository root, run:
 
-```text
-backend/
-  app/
-    main.py
-  database/
-    schema.sql
-  requirements.txt
-.env.example
-.gitignore
-README.md
+   ```bash
+   docker compose up --build
+   ```
+
+3. Open the web app at http://localhost:5173.
+4. Open API documentation at http://localhost:8000/docs.
+
+The API container waits for PostgreSQL to become healthy. SQLAlchemy creates the MVP tables at API startup.
+
+## Run backend without Docker
+
+From the repository root:
+
+```bash
+cd backend
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# macOS/Linux:
+# source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
 ```
 
-## Quick start
+Without DATABASE_URL, local development uses SQLite. For PostgreSQL, set DATABASE_URL to a PostgreSQL SQLAlchemy URL.
 
-1. Create a Python virtual environment.
-2. Install backend dependencies:
+## Run frontend separately
 
-   ```bash
-   pip install -r backend/requirements.txt
-   ```
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-3. Copy `.env.example` to `.env` and configure the PostgreSQL connection.
-4. Start the API from the repository root:
+Set VITE_API_URL if the API is not at http://localhost:8000.
 
-   ```bash
-   uvicorn app.main:app --app-dir backend --reload
-   ```
+## API overview
 
-5. Open `http://127.0.0.1:8000/docs` for the interactive API docs.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | /auth/register | Create a student account |
+| POST | /auth/login | Sign in |
+| GET | /users/me | Current student profile |
+| PATCH | /users/me | Update profile and skills |
+| GET | /internships | Search and filter internships |
+| GET | /internships/{id} | Read an internship |
+| POST | /internships | Admin-key-protected manual import |
+| POST | /internships/{id}/save | Toggle saved status (login required) |
+| GET | /users/me/saved | List saved internships |
+| POST | /admin/ingest/greenhouse/{board_token} | Import from a permitted Greenhouse board |
+| POST | /admin/ingest/lever/{site} | Import from a permitted Lever site |
+| GET | /admin/ingestion-logs | View recent ingestion runs |
 
-The initial API is only a health-check scaffold; authentication, ingestion, search, and student features will be added incrementally.
+Admin ingestion endpoints require INGESTION_API_KEY configured on the server. The MVP currently accepts this key as a query parameter; move it to a protected header/secret-management flow before public deployment.
 
-## Data model
+## Ingestion limitations
 
-The initial PostgreSQL schema separates canonical internships from source listings:
+The Greenhouse and Lever adapters are opt-in. Configure a board/site only after confirming that the source permits this use. Public accessibility is not blanket permission to republish. Respect provider terms, rate limits, robots policies and access controls. Do not scrape behind logins or bypass CAPTCHAs.
 
-- `internships` stores the consolidated internship record.
-- `source_listings` stores each source's version of that record and its provenance.
-- `sources` and `source_fetch_logs` track connectors and ingestion activity.
-- Student, skill, saved-listing, alert, notification, and report tables support the product experience.
+The current adapters filter titles containing “intern”. The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring. No third-party boards have been enabled by default.
 
-This separation allows multiple sources to point to one canonical internship without losing attribution or application links.
+## Before production
 
-## Development status
+This is a functional MVP scaffold, not a production-certified service. Before public launch:
 
-**Phase 1 — foundation:** repository scaffold and initial database schema.
+- Set a strong unique JWT_SECRET and INGESTION_API_KEY.
+- Use HTTPS, managed secrets, backups, database migrations and production CORS origins.
+- Add rate limiting, email verification, password reset, account deletion and abuse controls.
+- Add admin roles and move ingestion secrets out of query strings.
+- Move ingestion to a scheduled worker/queue and use per-source polling policies.
+- Add source permissions/terms review, robust deduplication and stale-listing expiry.
+- Add automated integration tests, CI, observability and deployment health checks.
+- Build and test in the target hosting environment.
 
-Next milestones:
-1. Database connection and SQLAlchemy models.
-2. Alembic migrations and automated tests.
-3. Source connector interface and first permitted ATS integrations.
-4. Normalization, internship classification, deduplication, and expiry.
-5. Student profiles, search, saved internships, and alerts.
-
-## Security
-
-Never commit real credentials, API keys, database passwords, access tokens, or personal data. Keep secrets in environment variables or a secret manager.
+Never commit real credentials, API keys, database passwords, access tokens or personal data.
