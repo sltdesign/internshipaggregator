@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: buddy
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INGESTION_API_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: ""
+      - key: BUDDY_GREENHOUSE_BOARDS
+        value: ""
+      - key: BUDDY_LEVER_SITES
+        value: ""
+      - key: BUDDY_ASHBY_BOARDS
+        value: ""
+      - key: INGESTION_INTERVAL_HOURS
+        value: "6"
