@@ -68,6 +68,21 @@ npm run dev
 
 Set VITE_API_URL if the API is not at http://localhost:8000.
 
+
+## Deploy BUDDY publicly (Render + Neon)
+
+The repository includes a Render Blueprint and a single-origin Docker image. The frontend and API are served by the same service, so browser requests use the same domain.
+
+1. Create a PostgreSQL project on [Neon](https://console.neon.tech/). Copy its pooled or direct connection string and retain the `sslmode=require` parameter.
+2. Open [Render's Blueprint deploy flow](https://render.com/deploy?repo=https://github.com/sltdesign/internshipaggregator) and connect the GitHub repository.
+3. Render reads `render.yaml`. When prompted for `DATABASE_URL`, paste the Neon connection string. Render generates separate production values for `JWT_SECRET` and `INGESTION_API_KEY`.
+4. Deploy the service. Wait for the `/health` check to pass, then open the public `onrender.com` URL shown in the Render dashboard.
+5. Add permitted ATS board identifiers to the service's `BUDDY_GREENHOUSE_BOARDS`, `BUDDY_LEVER_SITES` or `BUDDY_ASHBY_BOARDS` environment variables. Do not configure sources until their terms permit this use.
+
+The free Render web service sleeps after 15 minutes without inbound traffic and can take about a minute to wake. Neon Free currently provides 1 GB storage per project and 100 compute-hours per month; monitor usage and keep backups before inviting real users. Free Render Postgres is not used here because it expires after 30 days.
+
+The initial deployment has an empty internship database until you configure at least one permitted source and its first import completes. The service's ingestion key is stored in Render environment settings; use it only from trusted admin tooling, never in the frontend.
+
 ## API overview
 
 | Method | Endpoint | Purpose |
