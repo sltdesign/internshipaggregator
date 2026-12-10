@@ -1,14 +1,16 @@
-from datetime import datetime, timezone
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
-from app.config import APP_NAME, CORS_ORIGINS, INGESTION_API_KEY
-from app.database import Base, engine, get_db
+from app.config import APP_NAME, CORS_ORIGINS, GREENHOUSE_BOARDS, INGESTION_API_KEY, INGESTION_INTERVAL_HOURS, LEVER_SITES
+from app.database import Base, SessionLocal, engine, get_db
 from app.ingestion import fetch_greenhouse, fetch_lever
 from app.models import Internship, SavedInternship, SourceFetchLog, User
 from app.schemas import InternshipCreate, InternshipResponse, LoginRequest, RegisterRequest, TokenResponse, UserProfileUpdate, UserResponse
@@ -16,7 +18,34 @@ from app.security import create_access_token, decode_access_token, hash_password
 
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title=APP_NAME, description="India-first internship discovery and aggregation platform.", version="0.2.0")
+ scheduler = AsyncIOScheduler(timezone="UTC")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if GREENHOUSE_BOARDS or LEVER_SITES:
+        scheduler.add_job(
+            scheduled_ingestion,
+            "interval",
+            hours=INGESTION_INTERVAL_HOURS,
+            id="buddy-source-sync",
+            replace_existing=True,
+            coalesce=True,
+            max_instances=1,
+            next_run_time=datetime.now(timezone.utc) + timedelta(seconds=60),
+        )
+        scheduler.start()
+    yield
+    if scheduler.running:
+        scheduler.shutdown(wait=False)
+
+
+app = FastAPI(
+    title=APP_NAME,
+    description="India-first internship discovery and aggregation platform.",
+    version="0.3.0",
+    lifespan=lifespan,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -220,6 +249,47 @@ async def run_ingestion(source_name: str, records: list[dict], db: Session):
         db.add(log)
         db.commit()
         raise HTTPException(status_code=502, detail="Could not save imported listings") from exc
+
+
+
+async def scheduled_ingestion():
+    """Poll only explicitly configured ATS boards/sites."""
+    with SessionLocal() as db:
+        for board in GREENHOUSE_BOARDS:
+            source_name = f"Greenhouse:{board}"
+            try:
+                records = await fetch_greenhouse(board)
+            except Exception as exc:
+                db.add(SourceFetchLog(
+                    source_name=source_name,
+                    status="failed",
+                    error_message=str(exc)[:1000],
+                    finished_at=datetime.now(timezone.utc),
+                ))
+                db.commit()
+                continue
+            try:
+                await run_ingestion(source_name, records, db)
+            except HTTPException:
+                continue
+
+        for site in LEVER_SITES:
+            source_name = f"Lever:{site}"
+            try:
+                records = await fetch_lever(site)
+            except Exception as exc:
+                db.add(SourceFetchLog(
+                    source_name=source_name,
+                    status="failed",
+                    error_message=str(exc)[:1000],
+                    finished_at=datetime.now(timezone.utc),
+                ))
+                db.commit()
+                continue
+            try:
+                await run_ingestion(source_name, records, db)
+            except HTTPException:
+                continue
 
 
 @app.post("/admin/ingest/greenhouse/{board_token}", tags=["ingestion"])
