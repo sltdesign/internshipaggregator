@@ -1,21 +1,237 @@
-from fastapi import FastAPI
+from datetime import datetime, timezone
+from typing import Optional
 
-app = FastAPI(
-    title="Internship Aggregator API",
-    description="Discover and track internship opportunities from permitted sources.",
-    version="0.1.0",
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.config import APP_NAME, CORS_ORIGINS, INGESTION_API_KEY
+from app.database import Base, engine, get_db
+from app.ingestion import fetch_greenhouse, fetch_lever
+from app.models import Internship, SavedInternship, SourceFetchLog, User
+from app.schemas import InternshipCreate, InternshipResponse, LoginRequest, RegisterRequest, TokenResponse, UserProfileUpdate, UserResponse
+from app.security import create_access_token, decode_access_token, hash_password, verify_password
+
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title=APP_NAME, description="India-first internship discovery and aggregation platform.", version="0.2.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
+bearer = HTTPBearer(auto_error=False)
 
 
-@app.get("/", tags=["system"])
-def root() -> dict[str, str]:
+def serialize_user(user: User) -> dict:
     return {
-        "name": "Internship Aggregator API",
-        "status": "running",
-        "docs": "/docs",
+        "id": user.id, "email": user.email, "full_name": user.full_name,
+        "college_name": user.college_name, "degree": user.degree,
+        "graduation_year": user.graduation_year, "location": user.location,
+        "skills": [s for s in (user.skills or "").split(",") if s],
     }
 
 
+def current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer), db: Session = Depends(get_db)) -> User:
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    user_id = decode_access_token(credentials.credentials)
+    user = db.get(User, user_id) if user_id else None
+    if not user or not user.is_active:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return user
+
+
+def check_ingestion_key(key: str | None):
+    if not INGESTION_API_KEY:
+        raise HTTPException(status_code=503, detail="Configure INGESTION_API_KEY to enable ingestion")
+    if key != INGESTION_API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid ingestion key")
+
+
+@app.get("/", tags=["system"])
+def root():
+    return {"name": APP_NAME, "status": "running", "docs": "/docs"}
+
+
 @app.get("/health", tags=["system"])
-def health() -> dict[str, str]:
+def health():
     return {"status": "ok"}
+
+
+@app.post("/auth/register", response_model=TokenResponse, status_code=201, tags=["auth"])
+def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+    email = payload.email.lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user = User(email=email, password_hash=hash_password(payload.password), full_name=payload.full_name)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {"access_token": create_access_token(user.id), "user": serialize_user(user)}
+
+
+@app.post("/auth/login", response_model=TokenResponse, tags=["auth"])
+def login(payload: LoginRequest, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="Account is disabled")
+    return {"access_token": create_access_token(user.id), "user": serialize_user(user)}
+
+
+@app.get("/users/me", response_model=UserResponse, tags=["users"])
+def get_profile(user: User = Depends(current_user)):
+    return serialize_user(user)
+
+
+@app.patch("/users/me", response_model=UserResponse, tags=["users"])
+def update_profile(payload: UserProfileUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    data = payload.model_dump(exclude_unset=True)
+    if "skills" in data and data["skills"] is not None:
+        data["skills"] = ",".join(sorted({s.strip() for s in data["skills"] if s.strip()}))
+    for key, value in data.items():
+        setattr(user, key, value)
+    db.commit()
+    db.refresh(user)
+    return serialize_user(user)
+
+
+@app.get("/internships", response_model=list[InternshipResponse], tags=["internships"])
+def list_internships(
+    q: str | None = Query(default=None, max_length=120),
+    location: str | None = None,
+    work_mode: str | None = None,
+    company: str | None = None,
+    min_stipend: float | None = Query(default=None, ge=0),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    query = select(Internship).where(Internship.is_active.is_(True))
+    if q:
+        term = f"%{q.strip()}%"
+        query = query.where(or_(Internship.title.ilike(term), Internship.company_name.ilike(term), Internship.description.ilike(term)))
+    if location:
+        query = query.where(Internship.location.ilike(f"%{location}%"))
+    if work_mode:
+        query = query.where(Internship.work_mode == work_mode.lower())
+    if company:
+        query = query.where(Internship.company_name.ilike(f"%{company}%"))
+    if min_stipend is not None:
+        query = query.where(Internship.stipend_max >= min_stipend)
+    query = query.order_by(Internship.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+    return list(db.scalars(query).all())
+
+
+@app.get("/internships/{internship_id}", response_model=InternshipResponse, tags=["internships"])
+def get_internship(internship_id: str, db: Session = Depends(get_db)):
+    item = db.get(Internship, internship_id)
+    if not item or not item.is_active:
+        raise HTTPException(status_code=404, detail="Internship not found")
+    return item
+
+
+@app.post("/internships", response_model=InternshipResponse, status_code=201, tags=["internships"])
+def create_internship(payload: InternshipCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if payload.stipend_min is not None and payload.stipend_max is not None and payload.stipend_min > payload.stipend_max:
+        raise HTTPException(status_code=422, detail="Minimum stipend cannot exceed maximum stipend")
+    item = Internship(**payload.model_dump(mode="json"))
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@app.post("/internships/{internship_id}/save", tags=["saved internships"])
+def toggle_saved(internship_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    item = db.get(Internship, internship_id)
+    if not item or not item.is_active:
+        raise HTTPException(status_code=404, detail="Internship not found")
+    existing = db.scalar(select(SavedInternship).where(SavedInternship.user_id == user.id, SavedInternship.internship_id == internship_id))
+    if existing:
+        db.delete(existing)
+        db.commit()
+        return {"saved": False}
+    db.add(SavedInternship(user_id=user.id, internship_id=internship_id))
+    db.commit()
+    return {"saved": True}
+
+
+@app.get("/users/me/saved", response_model=list[InternshipResponse], tags=["saved internships"])
+def get_saved(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    query = select(Internship).join(SavedInternship, SavedInternship.internship_id == Internship.id).where(
+        SavedInternship.user_id == user.id, Internship.is_active.is_(True)
+    ).order_by(SavedInternship.created_at.desc())
+    return list(db.scalars(query).all())
+
+
+async def run_ingestion(source_name: str, records: list[dict], db: Session):
+    log = SourceFetchLog(source_name=source_name, status="running")
+    db.add(log)
+    db.commit()
+    created = 0
+    try:
+        for record in records:
+            external_id = record.get("external_id")
+            existing = db.scalar(select(Internship).where(
+                Internship.source_name == source_name,
+                Internship.external_id == external_id,
+            )) if external_id else None
+            if existing:
+                for field in ("title", "description", "location", "application_url"):
+                    setattr(existing, field, record.get(field))
+                existing.updated_at = datetime.now(timezone.utc)
+            else:
+                db.add(Internship(**record))
+                created += 1
+        log.status = "success"
+        log.records_found = len(records)
+        log.records_created = created
+        log.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        return {"source": source_name, "found": len(records), "created": created}
+    except Exception as exc:
+        db.rollback()
+        log.status = "failed"
+        log.error_message = str(exc)[:1000]
+        log.finished_at = datetime.now(timezone.utc)
+        db.add(log)
+        db.commit()
+        raise HTTPException(status_code=502, detail="Could not save imported listings") from exc
+
+
+@app.post("/admin/ingest/greenhouse/{board_token}", tags=["ingestion"])
+async def ingest_greenhouse(board_token: str, key: str | None = Query(default=None), db: Session = Depends(get_db)):
+    check_ingestion_key(key)
+    try:
+        records = await fetch_greenhouse(board_token)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Greenhouse source request failed") from exc
+    return await run_ingestion(f"Greenhouse:{board_token}", records, db)
+
+
+@app.post("/admin/ingest/lever/{site}", tags=["ingestion"])
+async def ingest_lever(site: str, key: str | None = Query(default=None), db: Session = Depends(get_db)):
+    check_ingestion_key(key)
+    try:
+        records = await fetch_lever(site)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Lever source request failed") from exc
+    return await run_ingestion(f"Lever:{site}", records, db)
+
+
+@app.get("/admin/ingestion-logs", tags=["ingestion"])
+def ingestion_logs(key: str | None = Query(default=None), db: Session = Depends(get_db)):
+    check_ingestion_key(key)
+    logs = db.scalars(select(SourceFetchLog).order_by(SourceFetchLog.started_at.desc()).limit(100)).all()
+    return [{
+        "source_name": x.source_name, "status": x.status, "records_found": x.records_found,
+        "records_created": x.records_created, "error_message": x.error_message,
+        "started_at": x.started_at, "finished_at": x.finished_at,
+    } for x in logs]
