@@ -104,3 +104,40 @@ async def fetch_lever(site: str) -> list[dict]:
             await asyncio.sleep(1)
 
     return output
+
+
+
+async def fetch_ashby(board_name: str) -> list[dict]:
+    url = f"https://api.ashbyhq.com/posting-api/job-board/{board_name}"
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "BUDDY/0.1"}) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+        payload = response.json()
+
+    output = []
+    for job in payload.get("jobs", []):
+        title = job.get("title") or ""
+        employment_type = (job.get("employmentType") or "").lower()
+        if "intern" not in title.lower() and employment_type != "intern":
+            continue
+        if job.get("isListed") is False:
+            continue
+        link = job.get("applyUrl") or job.get("jobUrl")
+        if not link:
+            continue
+        location = job.get("location")
+        workplace = (job.get("workplaceType") or "").lower()
+        work_mode = workplace if workplace in ("remote", "hybrid", "onsite") else infer_work_mode(location)
+        output.append({
+            "external_id": str(job.get("id") or link),
+            "title": title,
+            "company_name": board_name.replace("-", " ").title(),
+            "description": None,
+            "location": location,
+            "work_mode": work_mode,
+            "application_url": link,
+            "source_url": job.get("jobUrl") or link,
+            "source_name": f"Ashby:{board_name}",
+            "posted_at": parse_timestamp(job.get("publishedAt")),
+        })
+    return output
