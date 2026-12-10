@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app.config import APP_NAME, CORS_ORIGINS, INGESTION_API_KEY
@@ -59,8 +59,9 @@ def root():
 
 
 @app.get("/health", tags=["system"])
-def health():
-    return {"status": "ok"}
+def health(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "connected"}
 
 
 @app.post("/auth/register", response_model=TokenResponse, status_code=201, tags=["auth"])
@@ -94,7 +95,7 @@ def get_profile(user: User = Depends(current_user)):
 def update_profile(payload: UserProfileUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     data = payload.model_dump(exclude_unset=True)
     if "skills" in data and data["skills"] is not None:
-        data["skills"] = ",".join(sorted({s.strip() for s in data["skills"] if s.strip()}))
+        data["skills"] = ",".join(sorted({s.strip() for s in (data["skills"] or []) if s.strip()}))
     for key, value in data.items():
         setattr(user, key, value)
     db.commit()
@@ -124,7 +125,7 @@ def list_internships(
     if company:
         query = query.where(Internship.company_name.ilike(f"%{company}%"))
     if min_stipend is not None:
-        query = query.where(Internship.stipend_max >= min_stipend)
+        query = query.where(or_(Internship.stipend_max >= min_stipend, Internship.stipend_min >= min_stipend))
     query = query.order_by(Internship.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     return list(db.scalars(query).all())
 
@@ -138,7 +139,7 @@ def get_internship(internship_id: str, db: Session = Depends(get_db)):
 
 
 @app.post("/internships", response_model=InternshipResponse, status_code=201, tags=["internships"])
-def create_internship(payload: InternshipCreate, key: str | None = Query(default=None), db: Session = Depends(get_db)):
+def create_internship(payload: InternshipCreate, key: str | None = Header(default=None, alias="X-Ingestion-Key"), db: Session = Depends(get_db)):
     check_ingestion_key(key)
     if payload.stipend_min is not None and payload.stipend_max is not None and payload.stipend_min > payload.stipend_max:
         raise HTTPException(status_code=422, detail="Minimum stipend cannot exceed maximum stipend")
@@ -208,7 +209,7 @@ async def run_ingestion(source_name: str, records: list[dict], db: Session):
 
 
 @app.post("/admin/ingest/greenhouse/{board_token}", tags=["ingestion"])
-async def ingest_greenhouse(board_token: str, key: str | None = Query(default=None), db: Session = Depends(get_db)):
+async def ingest_greenhouse(board_token: str, key: str | None = Header(default=None, alias="X-Ingestion-Key"), db: Session = Depends(get_db)):
     check_ingestion_key(key)
     try:
         records = await fetch_greenhouse(board_token)
@@ -218,7 +219,7 @@ async def ingest_greenhouse(board_token: str, key: str | None = Query(default=No
 
 
 @app.post("/admin/ingest/lever/{site}", tags=["ingestion"])
-async def ingest_lever(site: str, key: str | None = Query(default=None), db: Session = Depends(get_db)):
+async def ingest_lever(site: str, key: str | None = Header(default=None, alias="X-Ingestion-Key"), db: Session = Depends(get_db)):
     check_ingestion_key(key)
     try:
         records = await fetch_lever(site)
@@ -228,7 +229,7 @@ async def ingest_lever(site: str, key: str | None = Query(default=None), db: Ses
 
 
 @app.get("/admin/ingestion-logs", tags=["ingestion"])
-def ingestion_logs(key: str | None = Query(default=None), db: Session = Depends(get_db)):
+def ingestion_logs(key: str | None = Header(default=None, alias="X-Ingestion-Key"), db: Session = Depends(get_db)):
     check_ingestion_key(key)
     logs = db.scalars(select(SourceFetchLog).order_by(SourceFetchLog.started_at.desc()).limit(100)).all()
     return [{
