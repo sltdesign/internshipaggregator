@@ -30,7 +30,7 @@ def infer_work_mode(location: str | None, description: str | None = None) -> str
     return "onsite"
 
 async def fetch_greenhouse(board_token: str) -> list[dict]:
-    url = f"https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true"
+    url = f"https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs"
     async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "BUDDY/0.1"}) as client:
         response = await client.get(url)
         response.raise_for_status()
@@ -45,8 +45,8 @@ async def fetch_greenhouse(board_token: str) -> list[dict]:
             continue
         output.append({
             "external_id": str(job.get("id")), "title": title, "company_name": board_token,
-            "description": job.get("content"), "location": (job.get("location") or {}).get("name"),
-            "work_mode": infer_work_mode((job.get("location") or {}).get("name"), job.get("content")),
+            "description": None, "location": (job.get("location") or {}).get("name"),
+            "work_mode": infer_work_mode((job.get("location") or {}).get("name")),
             "application_url": link, "source_url": link, "source_name": f"Greenhouse:{board_token}",
             "posted_at": parse_timestamp(job.get("updated_at")),
         })
@@ -89,9 +89,9 @@ async def fetch_lever(site: str) -> list[dict]:
                     "external_id": str(job.get("id")),
                     "title": title,
                     "company_name": site.replace("-", " ").title(),
-                    "description": job.get("descriptionPlain"),
+                    "description": None,
                     "location": location,
-                    "work_mode": infer_work_mode(location, job.get("descriptionPlain")),
+                    "work_mode": infer_work_mode(location),
                     "application_url": link,
                     "source_url": link,
                     "source_name": f"Lever:{site}",
