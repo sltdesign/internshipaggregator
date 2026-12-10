@@ -4,7 +4,7 @@ import httpx
 
 async def fetch_greenhouse(board_token: str) -> list[dict]:
     url = f"https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true"
-    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "InternshipAggregator/0.1"}) as client:
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "BUDDY/0.1"}) as client:
         response = await client.get(url)
         response.raise_for_status()
         payload = response.json()
@@ -26,7 +26,7 @@ async def fetch_greenhouse(board_token: str) -> list[dict]:
 
 async def fetch_lever(site: str) -> list[dict]:
     url = f"https://api.lever.co/v0/postings/{site}?mode=json"
-    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "InternshipAggregator/0.1"}) as client:
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "BUDDY/0.1"}) as client:
         response = await client.get(url)
         response.raise_for_status()
         payload = response.json()
