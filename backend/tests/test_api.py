@@ -6,6 +6,7 @@ from sqlalchemy.pool import StaticPool
 
 import app.main as main
 from app.database import Base, get_db
+from app.ingestion import infer_work_mode, parse_timestamp
 
 
 @pytest.fixture()
@@ -151,3 +152,12 @@ def test_source_sync_updates_existing_and_deactivates_missing_listings(client, m
     listings = client.get("/internships").json()
     assert len(listings) == 1
     assert listings[0]["title"] == "Backend Intern - Updated"
+
+
+
+def test_ingestion_normalizes_work_modes_and_timestamps():
+    assert infer_work_mode("Remote - India") == "remote"
+    assert infer_work_mode("Bengaluru, Hybrid") == "hybrid"
+    assert infer_work_mode("Noida, India") == "onsite"
+    assert parse_timestamp("2026-12-10T10:00:00Z").tzinfo is not None
+    assert parse_timestamp(None) is None
