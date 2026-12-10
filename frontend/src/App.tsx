@@ -27,7 +27,7 @@ async function request<T>(path: string, token?: string, options: RequestInit = {
 }
 
 export default function App() {
-  const [token, setToken] = useState(() => localStorage.getItem("internly_token") || "");
+  const [token, setToken] = useState(() => localStorage.getItem("buddy_token") || localStorage.getItem("internly_token") || "");
   const [user, setUser] = useState<User | null>(null);
   const [items, setItems] = useState<Internship[]>([]);
   const [savedItems, setSavedItems] = useState<Internship[]>([]);
@@ -73,6 +73,7 @@ export default function App() {
       setSavedItems(savedItems);
       setSaved(savedItems.map((item) => item.id));
     }).catch(() => {
+      localStorage.removeItem("buddy_token");
       localStorage.removeItem("internly_token");
       setToken("");
     });
@@ -92,7 +93,8 @@ export default function App() {
       const result = await request<{ access_token: string; user: User }>(path, undefined, {
         method: "POST", body: JSON.stringify(body),
       });
-      localStorage.setItem("internly_token", result.access_token);
+      localStorage.setItem("buddy_token", result.access_token);
+      localStorage.removeItem("internly_token");
       setToken(result.access_token);
       setUser(result.user);
       setAuthOpen(false);
@@ -119,14 +121,15 @@ export default function App() {
   }
 
   function logout() {
-    localStorage.removeItem("internly_token");
+    localStorage.removeItem("buddy_token");
+      localStorage.removeItem("internly_token");
     setToken(""); setUser(null); setSaved([]); setSavedItems([]); setPage("discover");
   }
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#" onClick={() => setPage("discover")}><span className="brand-mark">i</span> internly</a>
+        <a className="brand" href="#" onClick={() => setPage("discover")}><span className="brand-mark">b</span> buddy</a>
         <nav>
           <button className={page === "discover" ? "nav-link active" : "nav-link"} onClick={() => setPage("discover")}>Discover</button>
           <button className={page === "saved" ? "nav-link active" : "nav-link"} onClick={() => { if (!token) setAuthOpen(true); else setPage("saved"); }}>Saved</button>
@@ -180,11 +183,11 @@ export default function App() {
             ))}</div>}
         </section>
       </main>
-      <footer><a className="brand" href="#"><span className="brand-mark">i</span> internly</a><span>Helping students find what comes next.</span><span>Applications happen on the original source website.</span></footer>
+      <footer><a className="brand" href="#"><span className="brand-mark">b</span> buddy</a><span>Helping students find what comes next.</span><span>Applications happen on the original source website.</span></footer>
 
       {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><div className="auth-modal" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={() => setAuthOpen(false)}>×</button>
-        <div className="eyebrow muted">WELCOME TO INTERNLY</div><h2>{authMode === "register" ? "Create your account" : "Welcome back"}</h2><p>Save roles and keep your search organized.</p>
+        <div className="eyebrow muted">WELCOME TO BUDDY</div><h2>{authMode === "register" ? "Create your account" : "Welcome back"}</h2><p>Save roles and keep your search organized.</p>
         <form onSubmit={authenticate}>
           {authMode === "register" && <label>Full name<input required minLength={2} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your name" /></label>}
           <label>Email address<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
@@ -192,7 +195,7 @@ export default function App() {
           {error && <div className="form-error">{error}</div>}
           <button className="primary-btn submit-btn" disabled={busy}>{busy ? "Please wait..." : authMode === "register" ? "Create account →" : "Sign in →"}</button>
         </form>
-        <div className="switch-auth">{authMode === "register" ? "Already have an account?" : "New to Internly?"} <button onClick={() => { setAuthMode(authMode === "register" ? "login" : "register"); setError(""); }}> {authMode === "register" ? "Sign in" : "Create account"}</button></div>
+        <div className="switch-auth">{authMode === "register" ? "Already have an account?" : "New to BUDDY?"} <button onClick={() => { setAuthMode(authMode === "register" ? "login" : "register"); setError(""); }}> {authMode === "register" ? "Sign in" : "Create account"}</button></div>
       </div></div>}
     </div>
   );
