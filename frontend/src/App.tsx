@@ -1,206 +1,96 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8000" : "");
-
-type User = { id: string; email: string; full_name: string; skills: string[] };
-type Internship = {
-  id: string; company_name: string; title: string; description?: string;
-  location?: string; work_mode: string; stipend_min?: number; stipend_max?: number;
-  stipend_currency: string; duration?: string; application_url: string;
-  source_name: string; deadline?: string; created_at: string;
-};
-
-async function request<T>(path: string, token?: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(API + path, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body.detail || "Something went wrong. Please try again.");
-  }
-  return response.json();
+type User = { id:string; email:string; full_name:string; college_name?:string|null; degree?:string|null; graduation_year?:number|null; location?:string|null; skills:string[] };
+type Internship = { id:string; company_name:string; title:string; description?:string|null; location?:string|null; work_mode:string; stipend_min?:number|null; stipend_max?:number|null; stipend_currency:string; duration?:string|null; application_url:string; source_name:string; source_url?:string|null; deadline?:string|null; created_at:string };
+type Preferences = { instantAlerts:boolean; dailyDigest:boolean; digestTime:string };
+type Page = "discover"|"saved"|"alerts"|"profile";
+const defaultPrefs:Preferences={instantAlerts:true,dailyDigest:true,digestTime:"08:00"};
+const prefsKey=(id:string)=>"buddy_preferences_"+id;
+async function request<T>(path:string,token?:string,options:RequestInit={}):Promise<T>{
+ const response=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...options.headers}});
+ if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.detail||"Something went wrong. Please try again.");}
+ return response.json();
 }
-
-export default function App() {
-  const [token, setToken] = useState(() => localStorage.getItem("buddy_token") || localStorage.getItem("internly_token") || "");
-  const [user, setUser] = useState<User | null>(null);
-  const [items, setItems] = useState<Internship[]>([]);
-  const [savedItems, setSavedItems] = useState<Internship[]>([]);
-  const [saved, setSaved] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
-  const [location, setLocation] = useState("");
-  const [mode, setMode] = useState("");
-  const [minStipend, setMinStipend] = useState("");
-  const [page, setPage] = useState<"discover" | "saved">("discover");
-  const [authMode, setAuthMode] = useState<"login" | "register">("register");
-  const [authOpen, setAuthOpen] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  const loadItems = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (query.trim()) params.set("q", query.trim());
-      if (location.trim()) params.set("location", location.trim());
-      if (mode) params.set("work_mode", mode);
-      if (minStipend.trim()) params.set("min_stipend", minStipend.trim());
-      params.set("page_size", "100");
-      const data = await request<Internship[]>(`/internships?${params.toString()}`);
-      setItems(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load internships");
-    } finally {
-      setLoading(false);
-    }
-  }, [query, location, mode, minStipend]);
-
-  useEffect(() => { void loadItems(); }, [loadItems]);
-
-  useEffect(() => {
-    if (!token) { setUser(null); setSaved([]); setSavedItems([]); return; }
-    Promise.all([
-      request<User>("/users/me", token),
-      request<Internship[]>("/users/me/saved", token),
-    ]).then(([profile, savedItems]) => {
-      setUser(profile);
-      setSavedItems(savedItems);
-      setSaved(savedItems.map((item) => item.id));
-    }).catch(() => {
-      localStorage.removeItem("buddy_token");
-      localStorage.removeItem("internly_token");
-      setToken("");
-    });
-  }, [token]);
-
-  const visibleItems = useMemo(
-    () => page === "saved" ? savedItems : items,
-    [items, page, savedItems]
-  );
-
-  async function authenticate(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true); setError("");
-    try {
-      const path = authMode === "register" ? "/auth/register" : "/auth/login";
-      const body = authMode === "register" ? { email, password, full_name: fullName } : { email, password };
-      const result = await request<{ access_token: string; user: User }>(path, undefined, {
-        method: "POST", body: JSON.stringify(body),
-      });
-      localStorage.setItem("buddy_token", result.access_token);
-      localStorage.removeItem("internly_token");
-      setToken(result.access_token);
-      setUser(result.user);
-      setAuthOpen(false);
-      setPassword("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Authentication failed");
-    } finally { setBusy(false); }
-  }
-
-  async function toggleSave(id: string) {
-    if (!token) { setAuthOpen(true); return; }
-    try {
-      const result = await request<{ saved: boolean }>(`/internships/${id}/save`, token, { method: "POST" });
-      setSaved((old) => result.saved ? [...old, id] : old.filter((x) => x !== id));
-      if (result.saved) {
-        const newlySaved = items.find((item) => item.id === id);
-        if (newlySaved) setSavedItems((old) => [...old, newlySaved]);
-      } else {
-        setSavedItems((old) => old.filter((item) => item.id !== id));
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save internship");
-    }
-  }
-
-  function logout() {
-    localStorage.removeItem("buddy_token");
-      localStorage.removeItem("internly_token");
-    setToken(""); setUser(null); setSaved([]); setSavedItems([]); setPage("discover");
-  }
-
-  return (
-    <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#" onClick={() => setPage("discover")}><span className="brand-mark">b</span> buddy</a>
-        <nav>
-          <button className={page === "discover" ? "nav-link active" : "nav-link"} onClick={() => setPage("discover")}>Discover</button>
-          <button className={page === "saved" ? "nav-link active" : "nav-link"} onClick={() => { if (!token) setAuthOpen(true); else setPage("saved"); }}>Saved</button>
-        </nav>
-        <div className="account">
-          {user ? <><span className="welcome">Hi, {user.full_name?.split(" ")[0] || "there"}</span><button className="outline-btn" onClick={logout}>Log out</button></> :
-            <button className="primary-btn small" onClick={() => { setAuthMode("login"); setAuthOpen(true); }}>Sign in</button>}
-        </div>
-      </header>
-
-      <main>
-        <section className="hero">
-          <div className="hero-copy">
-            <div className="eyebrow"><span className="pulse" /> YOUR NEXT CHAPTER STARTS HERE</div>
-            <h1>Find the work that<br /><em>moves you forward.</em></h1>
-            <p>Discover internships from company career pages and trusted hiring platforms, all in one place.</p>
-            <div className="hero-note"><span>✦</span> India-first · Student-focused · Always growing</div>
-          </div>
-          <div className="hero-art" aria-hidden="true">
-            <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-            <div className="art-card"><span className="art-icon">↗</span><div className="art-lines"><i /><i /><i /></div><b>Opportunity awaits</b><small>Make your next move count.</small></div>
-            <span className="spark spark-a">✳</span><span className="spark spark-b">✦</span>
-          </div>
-        </section>
-
-        <section className="search-panel">
-          <div className="search-field"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Role, skill or company (e.g. Python intern)" onKeyDown={(e) => e.key === "Enter" && void loadItems()} /></div>
-          <div className="search-field location-field"><span>⌖</span><input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="City or remote" onKeyDown={(e) => e.key === "Enter" && void loadItems()} /></div>
-          <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Work mode">
-            <option value="">All work modes</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option>
-          </select>
-          <div className="search-field stipend-field"><span>₹</span><input type="number" min="0" value={minStipend} onChange={(e) => setMinStipend(e.target.value)} placeholder="Min stipend" aria-label="Minimum monthly stipend in INR" /></div>
-          <button className="primary-btn search-btn" onClick={() => void loadItems()}>Search internships <span>→</span></button>
-        </section>
-
-        <section className="results-section">
-          <div className="section-heading">
-            <div><div className="eyebrow muted">CURATED OPPORTUNITIES</div><h2>{page === "saved" ? "Your saved roles" : "Explore internships"}</h2><p>Find a role that fits your skills and ambitions.</p></div>
-            <span className="result-count">{visibleItems.length} opportunities</span>
-          </div>
-          {error && <div className="error-banner">{error}<button onClick={() => setError("")}>×</button></div>}
-          {loading ? <div className="empty-state"><div className="loader" />Finding opportunities...</div> :
-            visibleItems.length === 0 ? <div className="empty-state"><div className="empty-icon">✳</div><h3>{page === "saved" ? "Nothing saved yet" : "Your next opportunity is on its way"}</h3><p>{page === "saved" ? "Save internships you like and they will appear here." : "Try another search, or check back as new internships are added."}</p></div> :
-            <div className="job-grid">{visibleItems.map((item) => (
-              <article className="job-card" key={item.id}>
-                <div className="card-top"><div className="company-avatar">{item.company_name.slice(0, 1).toUpperCase()}</div><button className={saved.includes(item.id) ? "save-btn saved" : "save-btn"} onClick={() => void toggleSave(item.id)} aria-label="Save internship">{saved.includes(item.id) ? "♥" : "♡"}</button></div>
-                <div className="company-name">{item.company_name}</div><h3>{item.title}</h3>
-                <div className="tags"><span>{item.work_mode || "On-site"}</span>{item.location && <span>{item.location}</span>}{item.duration && <span>{item.duration}</span>}</div>
-                <p className="job-description">{item.description?.replace(/<[^>]*>/g, " ").slice(0, 150) || "Explore this internship opportunity and view the full details on the original application page."}</p>
-                <div className="card-bottom"><div className="stipend">{item.stipend_min || item.stipend_max ? `${item.stipend_currency} ${item.stipend_min ?? "—"} – ${item.stipend_max ?? "—"}` : "Stipend not listed"}<small> {item.source_name}</small></div><a className="apply-btn" href={item.application_url} target="_blank" rel="noreferrer">Apply <span>↗</span></a></div>
-              </article>
-            ))}</div>}
-        </section>
-      </main>
-      <footer><a className="brand" href="#"><span className="brand-mark">b</span> buddy</a><span>Helping students find what comes next.</span><span>Applications happen on the original source website.</span></footer>
-
-      {authOpen && <div className="modal-backdrop" onClick={() => setAuthOpen(false)}><div className="auth-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-close" onClick={() => setAuthOpen(false)}>×</button>
-        <div className="eyebrow muted">WELCOME TO BUDDY</div><h2>{authMode === "register" ? "Create your account" : "Welcome back"}</h2><p>Save roles and keep your search organized.</p>
-        <form onSubmit={authenticate}>
-          {authMode === "register" && <label>Full name<input required minLength={2} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your name" /></label>}
-          <label>Email address<input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
-          <label>Password<input required minLength={8} type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" /></label>
-          {error && <div className="form-error">{error}</div>}
-          <button className="primary-btn submit-btn" disabled={busy}>{busy ? "Please wait..." : authMode === "register" ? "Create account →" : "Sign in →"}</button>
-        </form>
-        <div className="switch-auth">{authMode === "register" ? "Already have an account?" : "New to BUDDY?"} <button onClick={() => { setAuthMode(authMode === "register" ? "login" : "register"); setError(""); }}> {authMode === "register" ? "Sign in" : "Create account"}</button></div>
-      </div></div>}
-    </div>
-  );
+function money(item:Internship){if(item.stipend_min==null&&item.stipend_max==null)return "Stipend not listed";const lo=item.stipend_min==null?"—":item.stipend_min.toLocaleString("en-IN");const hi=item.stipend_max==null?"—":item.stipend_max.toLocaleString("en-IN");return "₹"+lo+" – ₹"+hi+(item.stipend_currency==="INR"?"/mo":"");}
+function Logo(){return <a className="brand" href="#" onClick={e=>e.preventDefault()}><img src="/buddy-mark.svg" alt=""/><span>BUDDY</span></a>}
+function initials(name:string){return name.split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase()}
+function App(){
+ const [token,setToken]=useState(()=>localStorage.getItem("buddy_token")||localStorage.getItem("internly_token")||"");
+ const [user,setUser]=useState<User|null>(null);
+ const [items,setItems]=useState<Internship[]>([]);
+ const [savedItems,setSavedItems]=useState<Internship[]>([]);
+ const [saved,setSaved]=useState<string[]>([]);
+ const [query,setQuery]=useState(""); const [location,setLocation]=useState(""); const [mode,setMode]=useState(""); const [minStipend,setMinStipend]=useState("");
+ const [page,setPage]=useState<Page>("discover");
+ const [authMode,setAuthMode]=useState<"login"|"register">("register"); const [authOpen,setAuthOpen]=useState(false);
+ const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [fullName,setFullName]=useState("");
+ const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [loading,setLoading]=useState(true);
+ const [preferences,setPreferences]=useState<Preferences>(defaultPrefs);
+ const [profileDraft,setProfileDraft]=useState({college_name:"",degree:"",graduation_year:"",location:"",skills:""});
+ const [profileBusy,setProfileBusy]=useState(false); const [digestOpen,setDigestOpen]=useState(false); const [notice,setNotice]=useState("");
+ const loadItems=useCallback(async()=>{
+  setLoading(true);setError("");
+  try{const p=new URLSearchParams();if(query.trim())p.set("q",query.trim());if(location.trim())p.set("location",location.trim());if(mode)p.set("work_mode",mode);if(minStipend.trim())p.set("min_stipend",minStipend.trim());p.set("page_size","100");setItems(await request<Internship[]>("/internships?"+p.toString()));}
+  catch(e){setError(e instanceof Error?e.message:"Could not load internships");}finally{setLoading(false);}
+ },[query,location,mode,minStipend]);
+ useEffect(()=>{void loadItems()},[loadItems]);
+ useEffect(()=>{
+  if(!token){setUser(null);setSaved([]);setSavedItems([]);return;}
+  Promise.all([request<User>("/users/me",token),request<Internship[]>("/users/me/saved",token)]).then(([profile,savedRoles])=>{
+   setUser(profile);setSavedItems(savedRoles);setSaved(savedRoles.map(x=>x.id));
+   setProfileDraft({college_name:profile.college_name||"",degree:profile.degree||"",graduation_year:profile.graduation_year?.toString()||"",location:profile.location||"",skills:(profile.skills||[]).join(", ")});
+   try{const raw=localStorage.getItem(prefsKey(profile.id));setPreferences(raw?{...defaultPrefs,...JSON.parse(raw)}:defaultPrefs);}catch{setPreferences(defaultPrefs);}
+  }).catch(()=>{localStorage.removeItem("buddy_token");localStorage.removeItem("internly_token");setToken("");});
+ },[token]);
+ const visibleItems=useMemo(()=>page==="saved"?savedItems:items,[items,page,savedItems]);
+ const recentItems=useMemo(()=>[...items].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()).slice(0,3),[items]);
+ const todayCount=useMemo(()=>items.filter(x=>Date.now()-new Date(x.created_at).getTime()<86400000).length,[items]);
+ async function authenticate(e:FormEvent){
+  e.preventDefault();setBusy(true);setError("");
+  try{const path=authMode==="register"?"/auth/register":"/auth/login";const body=authMode==="register"?{email,password,full_name:fullName}:{email,password};
+   const result=await request<{access_token:string;user:User}>(path,undefined,{method:"POST",body:JSON.stringify(body)});
+   localStorage.setItem("buddy_token",result.access_token);localStorage.removeItem("internly_token");setToken(result.access_token);setUser(result.user);setAuthOpen(false);setPassword("");
+  }catch(e){setError(e instanceof Error?e.message:"Authentication failed");}finally{setBusy(false);}
+ }
+ async function toggleSave(id:string){
+  if(!token){setAuthMode("register");setAuthOpen(true);return;}
+  try{const result=await request<{saved:boolean}>("/internships/"+id+"/save",token,{method:"POST"});
+   setSaved(old=>result.saved?[...old,id]:old.filter(x=>x!==id));
+   if(result.saved){const found=items.find(x=>x.id===id);if(found)setSavedItems(old=>[found,...old.filter(x=>x.id!==id)]);}else setSavedItems(old=>old.filter(x=>x.id!==id));
+   setNotice(result.saved?"Internship saved to your list":"Removed from saved internships");window.setTimeout(()=>setNotice(""),2400);
+  }catch(e){setError(e instanceof Error?e.message:"Could not save internship");}
+ }
+ function updatePrefs(next:Preferences){setPreferences(next);if(user)localStorage.setItem(prefsKey(user.id),JSON.stringify(next));}
+ async function saveProfile(e:FormEvent){
+  e.preventDefault();if(!token)return;setProfileBusy(true);setError("");
+  try{const profile=await request<User>("/users/me",token,{method:"PATCH",body:JSON.stringify({...profileDraft,graduation_year:profileDraft.graduation_year?Number(profileDraft.graduation_year):null,skills:profileDraft.skills.split(",").map(x=>x.trim()).filter(Boolean)})});setUser(profile);setNotice("Your profile has been updated");window.setTimeout(()=>setNotice(""),2400);}
+  catch(e){setError(e instanceof Error?e.message:"Could not update profile");}finally{setProfileBusy(false);}
+ }
+ function logout(){localStorage.removeItem("buddy_token");localStorage.removeItem("internly_token");setToken("");setUser(null);setSaved([]);setSavedItems([]);setPage("discover");}
+ const nav=[{id:"discover" as Page,label:"Discover",icon:"⌕"},{id:"saved" as Page,label:"Saved internships",icon:"♡"},{id:"alerts" as Page,label:"Alerts & digest",icon:"♧"},{id:"profile" as Page,label:"My profile",icon:"◎"}];
+ return <div className="app-shell">
+  <header className="topbar"><Logo/><div className="top-search"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==="Enter"&&void loadItems()} placeholder="Search roles, companies or skills"/><kbd>↵</kbd></div><div className="top-actions"><button className="icon-button" aria-label="Alerts" onClick={()=>setPage("alerts")}>♧</button>{user?<button className="user-chip" onClick={()=>setPage("profile")}><span className="avatar">{initials(user.full_name||"S")}</span><span>{user.full_name?.split(" ")[0]||"Student"}</span></button>:<button className="primary-btn small" onClick={()=>{setAuthMode("login");setAuthOpen(true)}}>Sign in</button>}</div></header>
+  <div className="layout"><aside className="sidebar"><div className="side-label">WORKSPACE</div>{nav.map(n=><button key={n.id} className={page===n.id?"side-link active":"side-link"} onClick={()=>{if((n.id==="saved"||n.id==="alerts"||n.id==="profile")&&!token){setAuthMode("login");setAuthOpen(true);return;}setPage(n.id)}}><span className="side-icon">{n.icon}</span>{n.label}{n.id==="saved"&&saved.length>0&&<span className="side-count">{saved.length}</span>}</button>)}<div className="side-help"><div className="help-mark">✦</div><b>Less searching.<br/>More opportunities.</b><p>BUDDY brings relevant internships together so you can focus on applying.</p></div><div className="side-bottom"><span className="online-dot"/> Opportunities from multiple sources</div></aside>
+   <main className="main-content">
+    <div className="page-heading"><div><div className="eyebrow">YOUR INTERNSHIP COMPANION</div><h1>{user?"Hey, "+(user.full_name?.split(" ")[0]||"there")+" 👋":page==="discover"?"Find your next opportunity":page==="saved"?"Your saved internships":page==="alerts"?"Stay in the loop":"Your student profile"}</h1><p>{page==="discover"?"We've brought opportunities together. Find the ones that move you forward.":page==="saved"?"Keep your interesting opportunities in one place.":page==="alerts"?"Choose how BUDDY keeps you updated on new opportunities.":"Add your preferences so BUDDY can find more relevant internships."}</p></div><div className="heading-actions">{page==="discover"&&<button className="soft-btn" onClick={()=>setDigestOpen(true)}>▤ Daily digest</button>}<button className="refresh-btn" onClick={()=>void loadItems()} title="Refresh opportunities">↻</button></div></div>
+    {error&&<div className="error-banner">{error}<button onClick={()=>setError("")}>×</button></div>}{notice&&<div className="toast">{notice}</div>}
+    {page==="discover"&&<>
+     <section className="welcome-banner"><div className="welcome-copy"><span className="banner-kicker">A LITTLE LESS SEARCHING</span><h2>Your next opportunity<br/><em>is closer than you think.</em></h2><p>BUDDY brings internships from multiple permitted sources into one personalized place.</p><button className="banner-btn" onClick={()=>document.getElementById("opportunity-list")?.scrollIntoView({behavior:"smooth"})}>Explore opportunities <span>→</span></button></div><div className="banner-mascot"><img src="/buddy-mark.svg" alt="BUDDY friendly robot mascot"/><span className="float-star star-one">✦</span><span className="float-star star-two">✧</span></div></section>
+     <section className="stats-row"><div className="stat-card"><span className="stat-icon violet">✧</span><div><b>{items.length}</b><span>Opportunities found</span></div></div><div className="stat-card"><span className="stat-icon mint">♡</span><div><b>{saved.length}</b><span>Saved by you</span></div></div><div className="stat-card"><span className="stat-icon amber">↗</span><div><b>{todayCount}</b><span>Added in 24 hours</span></div></div></section>
+     <section className="filter-bar"><div className="filter-search"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==="Enter"&&void loadItems()} placeholder="Role, company or skill"/></div><div className="filter-search location-search"><span>⌖</span><input value={location} onChange={e=>setLocation(e.target.value)} onKeyDown={e=>e.key==="Enter"&&void loadItems()} placeholder="Location"/></div><select value={mode} onChange={e=>setMode(e.target.value)}><option value="">Any work mode</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select><input className="stipend-input" type="number" min="0" value={minStipend} onChange={e=>setMinStipend(e.target.value)} placeholder="Min stipend ₹"/><button className="filter-submit" onClick={()=>void loadItems()}>Search</button></section>
+     <div className="content-grid" id="opportunity-list"><section className="list-section"><div className="list-heading"><div><h2>Opportunities for you</h2><p>Fresh listings from the sources BUDDY follows.</p></div><span className="count-pill">{items.length} found</span></div>
+      {loading?<div className="empty-state"><div className="loader"/>Finding opportunities for you...</div>:visibleItems.length===0?<div className="empty-state"><div className="empty-icon">✧</div><h3>No matching internships yet</h3><p>Try adjusting your filters or check back as new roles are added.</p></div>:<div className="job-list">{visibleItems.map(item=><article className="job-card" key={item.id}><div className="company-logo">{initials(item.company_name)}</div><div className="job-main"><div className="job-company">{item.company_name}<span className="source-dot"/><small>{item.source_name}</small></div><h3>{item.title}</h3><div className="job-meta"><span>◷ {item.work_mode||"On-site"}</span>{item.location&&<span>⌖ {item.location}</span>}{item.duration&&<span>◷ {item.duration}</span>}</div><div className="job-tags"><span>{money(item)}</span>{item.deadline&&<span>Deadline {new Date(item.deadline).toLocaleDateString("en-IN")}</span>}</div></div><div className="job-actions"><button className={saved.includes(item.id)?"bookmark-btn is-saved":"bookmark-btn"} onClick={()=>void toggleSave(item.id)} aria-label="Save internship">{saved.includes(item.id)?"♥":"♡"}</button><a className="apply-btn" href={item.application_url} target="_blank" rel="noreferrer">Apply now ↗</a><small>Apply on original source</small></div></article>)}</div>}
+     </section><aside className="right-rail"><div className="rail-card digest-card"><div className="rail-title"><span className="rail-icon">▤</span><b>Your daily digest</b></div><p>A simple daily roundup of new internships that match your preferences.</p><div className="digest-status"><span className="online-dot"/>{preferences.dailyDigest?"Daily digest is on":"Daily digest is paused"}</div><button className="text-action" onClick={()=>setPage("alerts")}>Manage preferences →</button></div><div className="rail-card"><div className="rail-title"><span className="rail-icon">✦</span><b>Recently added</b></div>{recentItems.length?recentItems.map(x=><div className="recent-item" key={x.id}><b>{x.title}</b><span>{x.company_name}</span></div>):<p className="muted-copy">New opportunities will appear here as sources are synced.</p>}</div><div className="trust-note"><span>✓</span><p>Apply directly on the original company or job-board website. BUDDY never asks you to pay to apply.</p></div></aside></div>
+    </>}
+    {page==="saved"&&<section className="list-section standalone"><div className="list-heading"><div><h2>Your shortlist</h2><p>Opportunities you want to come back to.</p></div><span className="count-pill">{savedItems.length} saved</span></div>{loading?<div className="empty-state"><div className="loader"/>Loading saved internships...</div>:savedItems.length===0?<div className="empty-state"><div className="empty-icon">♡</div><h3>Your shortlist starts here</h3><p>Save internships from Discover and they'll be waiting for you here.</p><button className="filter-submit" onClick={()=>setPage("discover")}>Discover internships</button></div>:<div className="job-list">{savedItems.map(item=><article className="job-card" key={item.id}><div className="company-logo">{initials(item.company_name)}</div><div className="job-main"><div className="job-company">{item.company_name}<small> · {item.source_name}</small></div><h3>{item.title}</h3><div className="job-meta"><span>{item.work_mode}</span>{item.location&&<span>{item.location}</span>}</div><div className="job-tags"><span>{money(item)}</span></div></div><div className="job-actions"><button className="bookmark-btn is-saved" onClick={()=>void toggleSave(item.id)}>♥</button><a className="apply-btn" href={item.application_url} target="_blank" rel="noreferrer">Apply now ↗</a></div></article>)}</div>}</section>}
+    {page==="alerts"&&<section className="settings-grid"><div className="settings-main"><div className="settings-card"><div className="settings-heading"><span className="rail-icon">♧</span><div><h2>Opportunity alerts</h2><p>Choose when BUDDY should reach out.</p></div></div><div className="setting-row"><div><b>New matching opportunities</b><p>Get an in-app alert when a newly discovered internship matches your profile.</p></div><button className={preferences.instantAlerts?"toggle on":"toggle"} onClick={()=>updatePrefs({...preferences,instantAlerts:!preferences.instantAlerts})}><i/></button></div><div className="setting-row"><div><b>Daily digest</b><p>Receive one daily summary of new opportunities. No empty or repetitive roundups.</p></div><button className={preferences.dailyDigest?"toggle on":"toggle"} onClick={()=>updatePrefs({...preferences,dailyDigest:!preferences.dailyDigest})}><i/></button></div><div className="setting-row"><div><b>Digest time</b><p>Choose when you'd like your daily roundup.</p></div><select value={preferences.digestTime} onChange={e=>updatePrefs({...preferences,digestTime:e.target.value})}><option value="08:00">8:00 AM</option><option value="12:00">12:00 PM</option><option value="18:00">6:00 PM</option><option value="20:00">8:00 PM</option></select></div></div><div className="settings-card"><h2>How BUDDY alerts you</h2><p className="settings-intro">These preferences are currently stored on this device. Email and push delivery will be enabled after the notification service is connected.</p><div className="delivery-row"><span>▣</span><div><b>Personalized feed</b><small>Available now</small></div><span className="available">Active</span></div><div className="delivery-row"><span>✉</span><div><b>Email digest</b><small>Delivery integration pending</small></div><span className="pending">Setup needed</span></div><div className="delivery-row"><span>♧</span><div><b>Browser push</b><small>Delivery integration pending</small></div><span className="pending">Setup needed</span></div></div></div><aside className="settings-aside"><div className="rail-card"><div className="rail-title"><span className="rail-icon">✦</span><b>Make your matches better</b></div><p>Add your skills, degree and preferred location to your profile so BUDDY can prioritize relevant opportunities.</p><button className="filter-submit full" onClick={()=>setPage("profile")}>Complete profile</button></div></aside></section>}
+    {page==="profile"&&<section className="settings-grid"><div className="settings-main"><form className="settings-card profile-form" onSubmit={saveProfile}><div className="settings-heading"><span className="avatar large">{initials(user?.full_name||"S")}</span><div><h2>Student profile</h2><p>{user?.email}</p></div></div><div className="form-grid"><label>College / university<input value={profileDraft.college_name} onChange={e=>setProfileDraft({...profileDraft,college_name:e.target.value})} placeholder="Your college"/></label><label>Degree / branch<input value={profileDraft.degree} onChange={e=>setProfileDraft({...profileDraft,degree:e.target.value})} placeholder="e.g. B.Tech CSE"/></label><label>Graduation year<input type="number" min="2000" max="2100" value={profileDraft.graduation_year} onChange={e=>setProfileDraft({...profileDraft,graduation_year:e.target.value})} placeholder="2028"/></label><label>Preferred location<input value={profileDraft.location} onChange={e=>setProfileDraft({...profileDraft,location:e.target.value})} placeholder="Remote, India, Delhi..."/></label><label className="span-two">Skills <small>Separate skills with commas</small><textarea rows={3} value={profileDraft.skills} onChange={e=>setProfileDraft({...profileDraft,skills:e.target.value})} placeholder="Python, React, SQL, Machine Learning"/></label></div><button className="filter-submit" disabled={profileBusy}>{profileBusy?"Saving...":"Save profile"}</button></form></div><aside className="settings-aside"><div className="rail-card"><div className="rail-title"><span className="rail-icon">◎</span><b>Your account</b></div><p>Keep your profile up to date so your internship feed stays relevant.</p><button className="soft-btn full" onClick={logout}>Sign out</button></div></aside></section>}
+    <footer className="main-footer"><Logo/><span>Less searching. More opportunities.</span><span>Applications happen on the original source website.</span></footer>
+   </main>
+  </div>
+  {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><div className="auth-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setAuthOpen(false)}>×</button><Logo/><div className="eyebrow">WELCOME TO BUDDY</div><h2>{authMode==="register"?"Create your account":"Welcome back"}</h2><p>Find opportunities without searching everywhere.</p><form onSubmit={authenticate}>{authMode==="register"&&<label>Full name<input required minLength={2} value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Your name"/></label>}<label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>Password<input required minLength={8} type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>{error&&<div className="form-error">{error}</div>}<button className="filter-submit full" disabled={busy}>{busy?"Please wait...":authMode==="register"?"Create account →":"Sign in →"}</button></form><div className="switch-auth">{authMode==="register"?"Already have an account?":"New to BUDDY?"}<button onClick={()=>{setAuthMode(authMode==="register"?"login":"register");setError("")}}>{authMode==="register"?"Sign in":"Create account"}</button></div></div></div>}
+  {digestOpen&&<div className="modal-backdrop" onClick={()=>setDigestOpen(false)}><div className="digest-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setDigestOpen(false)}>×</button><div className="eyebrow">YOUR DAILY ROUNDUP</div><h2>Your BUDDY digest</h2><p>New opportunities currently available in your feed.</p><div className="digest-total">{todayCount}<small>added to BUDDY in the last 24 hours</small></div>{recentItems.length?recentItems.map(x=><div className="recent-item" key={x.id}><b>{x.title}</b><span>{x.company_name} · {x.source_name}</span></div>):<p className="muted-copy">No new opportunities in the last 24 hours. We'll keep looking.</p>}<button className="filter-submit full" onClick={()=>{setDigestOpen(false);setPage("alerts")}}>Manage digest preferences</button></div></div>}
+ </div>;
 }
+export default App;
