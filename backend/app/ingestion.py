@@ -17,6 +17,11 @@ def parse_timestamp(value) -> datetime | None:
         return None
 
 
+def company_label(board_name: str) -> str:
+    known = {"cred": "CRED", "groww": "Groww", "meesho": "Meesho", "paytm": "Paytm"}
+    return known.get(board_name.lower(), board_name.replace("-", " ").replace("_", " ").title())
+
+
 def infer_work_mode(location: str | None) -> str:
     place = (location or "").lower()
     if any(term in place for term in ("remote", "work from home", "work-from-home", "anywhere")):
@@ -40,7 +45,7 @@ async def fetch_greenhouse(board_token: str) -> list[dict]:
         if not link:
             continue
         output.append({
-            "external_id": str(job.get("id")), "title": title, "company_name": board_token,
+            "external_id": str(job.get("id")), "title": title, "company_name": company_label(board_token),
             "description": None, "location": (job.get("location") or {}).get("name"),
             "work_mode": infer_work_mode((job.get("location") or {}).get("name")),
             "application_url": link, "source_url": link, "source_name": f"Greenhouse:{board_token}",
@@ -84,7 +89,7 @@ async def fetch_lever(site: str) -> list[dict]:
                 output.append({
                     "external_id": str(job.get("id")),
                     "title": title,
-                    "company_name": site.replace("-", " ").title(),
+                    "company_name": company_label(site),
                     "description": None,
                     "location": location,
                     "work_mode": infer_work_mode(location),
@@ -127,7 +132,7 @@ async def fetch_ashby(board_name: str) -> list[dict]:
         output.append({
             "external_id": str(job.get("id") or link),
             "title": title,
-            "company_name": board_name.replace("-", " ").title(),
+            "company_name": company_label(board_name),
             "description": None,
             "location": location,
             "work_mode": work_mode,
