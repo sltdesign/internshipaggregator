@@ -25,6 +25,9 @@ services:
       JWT_SECRET: replace-this-with-a-long-random-secret-before-deployment
       INGESTION_API_KEY: local-ingestion-key-change-me
       CORS_ORIGINS: http://localhost:5173
+      BUDDY_GREENHOUSE_BOARDS: ${BUDDY_GREENHOUSE_BOARDS:-}
+      BUDDY_LEVER_SITES: ${BUDDY_LEVER_SITES:-}
+      INGESTION_INTERVAL_HOURS: ${INGESTION_INTERVAL_HOURS:-6}
     ports:
       - "8000:8000"
     depends_on:
