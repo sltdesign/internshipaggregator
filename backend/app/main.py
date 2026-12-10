@@ -9,9 +9,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
-from app.config import APP_NAME, CORS_ORIGINS, GREENHOUSE_BOARDS, INGESTION_API_KEY, INGESTION_INTERVAL_HOURS, LEVER_SITES
+from app.config import APP_NAME, ASHBY_BOARDS, CORS_ORIGINS, GREENHOUSE_BOARDS, INGESTION_API_KEY, INGESTION_INTERVAL_HOURS, LEVER_SITES
 from app.database import Base, SessionLocal, engine, get_db
-from app.ingestion import fetch_greenhouse, fetch_lever
+from app.ingestion import fetch_ashby, fetch_greenhouse, fetch_lever
 from app.models import Internship, SavedInternship, SourceFetchLog, User
 from app.schemas import InternshipCreate, InternshipResponse, LoginRequest, RegisterRequest, TokenResponse, UserProfileUpdate, UserResponse
 from app.security import create_access_token, decode_access_token, hash_password, verify_password
@@ -23,7 +23,7 @@ scheduler = AsyncIOScheduler(timezone="UTC")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if GREENHOUSE_BOARDS or LEVER_SITES:
+    if GREENHOUSE_BOARDS or LEVER_SITES or ASHBY_BOARDS:
         scheduler.add_job(
             scheduled_ingestion,
             "interval",
@@ -292,6 +292,25 @@ async def scheduled_ingestion():
                 continue
 
 
+
+        for board in ASHBY_BOARDS:
+            source_name = f"Ashby:{board}"
+            try:
+                records = await fetch_ashby(board)
+            except Exception as exc:
+                db.add(SourceFetchLog(
+                    source_name=source_name,
+                    status="failed",
+                    error_message=str(exc)[:1000],
+                    finished_at=datetime.now(timezone.utc),
+                ))
+                db.commit()
+                continue
+            try:
+                await run_ingestion(source_name, records, db)
+            except HTTPException:
+                continue
+
 @app.post("/admin/ingest/greenhouse/{board_token}", tags=["ingestion"])
 async def ingest_greenhouse(board_token: str, key: str | None = Header(default=None, alias="X-Ingestion-Key"), db: Session = Depends(get_db)):
     check_ingestion_key(key)
@@ -310,6 +329,17 @@ async def ingest_lever(site: str, key: str | None = Header(default=None, alias="
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Lever source request failed") from exc
     return await run_ingestion(f"Lever:{site}", records, db)
+
+
+
+@app.post("/admin/ingest/ashby/{board_name}", tags=["ingestion"])
+async def ingest_ashby(board_name: str, key: str | None = Header(default=None, alias="X-Ingestion-Key"), db: Session = Depends(get_db)):
+    check_ingestion_key(key)
+    try:
+        records = await fetch_ashby(board_name)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Ashby source request failed") from exc
+    return await run_ingestion(f"Ashby:{board_name}", records, db)
 
 
 @app.get("/admin/ingestion-logs", tags=["ingestion"])
