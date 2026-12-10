@@ -10,6 +10,8 @@ An India-first, student-focused internship discovery platform. BUDDY collects li
 - Internship detail endpoint and original-source application links.
 - Save/unsave internships and view a student's saved list.
 - Opt-in Greenhouse and Lever public job-board adapters.
+- Configurable scheduled source polling (every six hours by default when sources are configured).
+- Automatic reactivation of refreshed listings and deactivation of listings missing from a successful full source snapshot.
 - Ingestion logs and interactive API documentation.
 - React + TypeScript web interface.
 - PostgreSQL + Docker Compose development environment.
@@ -88,7 +90,7 @@ Admin ingestion endpoints require `INGESTION_API_KEY` configured on the server a
 
 The Greenhouse and Lever adapters are opt-in. Configure a board/site only after confirming that the source permits this use. Public accessibility is not blanket permission to republish. Respect provider terms, rate limits, robots policies and access controls. Do not scrape behind logins or bypass CAPTCHAs.
 
-The current adapters filter titles containing “intern”. Each board/site must be explicitly configured and reviewed before use; no third-party boards are enabled by default. The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring.
+The current adapters filter titles containing “intern”. Each board/site must be explicitly configured and reviewed before use; no third-party boards are enabled by default. Set comma-separated board/site identifiers in `BUDDY_GREENHOUSE_BOARDS` and `BUDDY_LEVER_SITES` in your local `.env` file. When at least one source is configured, the API starts a background poll one minute after startup and repeats every `INGESTION_INTERVAL_HOURS` (default six hours). The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring.
 
 ## Before production
 
@@ -98,7 +100,7 @@ This is a functional MVP scaffold, not a production-certified service. Before pu
 - Use HTTPS, managed secrets, backups, database migrations and production CORS origins.
 - Add rate limiting, email verification, password reset, account deletion and abuse controls.
 - Add admin roles and move ingestion secrets out of query strings.
-- Move ingestion to a scheduled worker/queue and use per-source polling policies.
+- Move ingestion from the in-process scheduler to a dedicated worker/queue as traffic and source volume grow, and use per-source polling policies.
 - Add source permissions/terms review, robust deduplication and stale-listing expiry.
 - Expand automated integration tests, CI, observability and deployment health checks.
 - Build and test in the target hosting environment.
