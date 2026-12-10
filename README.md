@@ -151,3 +151,31 @@ curl "http://localhost:8000/admin/ingestion-logs" \
 ```
 
 The local key above is only for the Docker development environment. Use a unique, high-entropy secret outside local development.
+
+
+## Desktop application (Windows / macOS / Linux)
+
+BUDDY can be packaged as a native desktop application using Electron. The desktop client bundles the React dashboard and connects to the hosted API at `https://buddy.onrender.com` by default. Set `VITE_API_URL` before building if your production API uses a different URL.
+
+### Build locally
+
+Requirements: Node.js 22+ and npm.
+
+```bash
+npm install
+npm run build:desktop
+```
+
+Installers are written to the root `release/` folder.
+
+Platform-specific commands:
+
+```bash
+npm run dist:win
+npm run dist:mac
+npm run dist:linux
+```
+
+Build Windows installers on Windows, macOS installers on macOS, and Linux AppImages on Linux for the most reliable native packaging. The GitHub Actions desktop workflow builds all three platforms and uploads the installers as downloadable workflow artifacts.
+
+The desktop shell uses context isolation, disables Node integration in the renderer, opens external application links in the system browser, and uses a restrictive navigation policy. The app needs an internet connection to access internships, accounts and saved roles. It is not an offline-first client.
