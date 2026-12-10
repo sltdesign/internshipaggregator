@@ -10,8 +10,13 @@ INGESTION_API_KEY = os.getenv("INGESTION_API_KEY", "")
 CORS_ORIGINS = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if x.strip()]
 
 
-if APP_ENV == "production" and (JWT_SECRET == "CHANGE_THIS_SECRET_BEFORE_DEPLOYMENT" or len(JWT_SECRET) < 32):
-    raise RuntimeError("Production requires a unique JWT_SECRET of at least 32 characters")
+if APP_ENV == "production":
+    if JWT_SECRET == "CHANGE_THIS_SECRET_BEFORE_DEPLOYMENT" or JWT_SECRET.startswith("replace-") or len(JWT_SECRET) < 32:
+        raise RuntimeError("Production requires a unique JWT_SECRET of at least 32 characters")
+    if not INGESTION_API_KEY or INGESTION_API_KEY.startswith("replace-") or len(INGESTION_API_KEY) < 32:
+        raise RuntimeError("Production requires a unique INGESTION_API_KEY of at least 32 characters")
+    if any("localhost" in origin or "127.0.0.1" in origin for origin in CORS_ORIGINS):
+        raise RuntimeError("Production CORS_ORIGINS must not contain localhost")
 
 GREENHOUSE_BOARDS = [x.strip() for x in os.getenv("BUDDY_GREENHOUSE_BOARDS", "").split(",") if x.strip()]
 LEVER_SITES = [x.strip() for x in os.getenv("BUDDY_LEVER_SITES", "").split(",") if x.strip()]
