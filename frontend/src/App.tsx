@@ -13,7 +13,7 @@ async function request<T>(path:string,token?:string,options:RequestInit={}):Prom
  return response.json();
 }
 function money(item:Internship){if(item.stipend_min==null&&item.stipend_max==null)return "Stipend not listed";const lo=item.stipend_min==null?"—":item.stipend_min.toLocaleString("en-IN");const hi=item.stipend_max==null?"—":item.stipend_max.toLocaleString("en-IN");return "₹"+lo+" – ₹"+hi+(item.stipend_currency==="INR"?"/mo":"");}
-function Logo(){return <a className="brand" href="#" onClick={e=>e.preventDefault()}><img src="/buddy-mark.svg" alt=""/><span>BUDDY</span></a>}
+function Logo(){return <a className="brand" href="#" onClick={e=>e.preventDefault()}><img src="./buddy-mark.svg" alt=""/><span>BUDDY</span></a>}
 function initials(name:string){return name.split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase()}
 function App(){
  const [token,setToken]=useState(()=>localStorage.getItem("buddy_token")||localStorage.getItem("internly_token")||"");
