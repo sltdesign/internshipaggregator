@@ -11,9 +11,9 @@ CORS_ORIGINS = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:5
 
 
 if APP_ENV == "production":
-    if JWT_SECRET == "CHANGE_THIS_SECRET_BEFORE_DEPLOYMENT" or JWT_SECRET.startswith("replace-") or len(JWT_SECRET) < 32:
+    if JWT_SECRET == "CHANGE_THIS_SECRET_BEFORE_DEPLOYMENT" or (JWT_SECRET.startswith("replace-") or JWT_SECRET.startswith("local-only")) or len(JWT_SECRET) < 32:
         raise RuntimeError("Production requires a unique JWT_SECRET of at least 32 characters")
-    if not INGESTION_API_KEY or INGESTION_API_KEY.startswith("replace-") or len(INGESTION_API_KEY) < 32:
+    if not INGESTION_API_KEY or (INGESTION_API_KEY.startswith("replace-") or INGESTION_API_KEY.startswith("local-ingestion")) or len(INGESTION_API_KEY) < 32:
         raise RuntimeError("Production requires a unique INGESTION_API_KEY of at least 32 characters")
     if any("localhost" in origin or "127.0.0.1" in origin for origin in CORS_ORIGINS):
         raise RuntimeError("Production CORS_ORIGINS must not contain localhost")
