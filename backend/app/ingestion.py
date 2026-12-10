@@ -11,21 +11,17 @@ def parse_timestamp(value) -> datetime | None:
         # Lever timestamps are Unix milliseconds.
         return datetime.fromtimestamp(value / 1000, timezone.utc)
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
     except ValueError:
         return None
 
 
-def infer_work_mode(location: str | None, description: str | None = None) -> str:
+def infer_work_mode(location: str | None) -> str:
     place = (location or "").lower()
-    details = (description or "").lower()
     if any(term in place for term in ("remote", "work from home", "work-from-home", "anywhere")):
         return "remote"
     if "hybrid" in place:
-        return "hybrid"
-    if any(term in details for term in ("fully remote role", "this role is remote", "work remotely", "remote-first role")):
-        return "remote"
-    if "hybrid role" in details:
         return "hybrid"
     return "onsite"
 
