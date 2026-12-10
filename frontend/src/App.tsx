@@ -30,6 +30,7 @@ export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem("internly_token") || "");
   const [user, setUser] = useState<User | null>(null);
   const [items, setItems] = useState<Internship[]>([]);
+  const [savedItems, setSavedItems] = useState<Internship[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
@@ -63,12 +64,13 @@ export default function App() {
   useEffect(() => { void loadItems(); }, [loadItems]);
 
   useEffect(() => {
-    if (!token) { setUser(null); setSaved([]); return; }
+    if (!token) { setUser(null); setSaved([]); setSavedItems([]); return; }
     Promise.all([
       request<User>("/users/me", token),
       request<Internship[]>("/users/me/saved", token),
     ]).then(([profile, savedItems]) => {
       setUser(profile);
+      setSavedItems(savedItems);
       setSaved(savedItems.map((item) => item.id));
     }).catch(() => {
       localStorage.removeItem("internly_token");
@@ -77,8 +79,8 @@ export default function App() {
   }, [token]);
 
   const visibleItems = useMemo(
-    () => page === "saved" ? items.filter((item) => saved.includes(item.id)) : items,
-    [items, page, saved]
+    () => page === "saved" ? savedItems : items,
+    [items, page, savedItems]
   );
 
   async function authenticate(event: FormEvent) {
@@ -105,6 +107,12 @@ export default function App() {
     try {
       const result = await request<{ saved: boolean }>(`/internships/${id}/save`, token, { method: "POST" });
       setSaved((old) => result.saved ? [...old, id] : old.filter((x) => x !== id));
+      if (result.saved) {
+        const newlySaved = items.find((item) => item.id === id);
+        if (newlySaved) setSavedItems((old) => [...old, newlySaved]);
+      } else {
+        setSavedItems((old) => old.filter((item) => item.id !== id));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save internship");
     }
@@ -112,7 +120,7 @@ export default function App() {
 
   function logout() {
     localStorage.removeItem("internly_token");
-    setToken(""); setUser(null); setSaved([]); setPage("discover");
+    setToken(""); setUser(null); setSaved([]); setSavedItems([]); setPage("discover");
   }
 
   return (
