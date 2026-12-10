@@ -138,7 +138,8 @@ def get_internship(internship_id: str, db: Session = Depends(get_db)):
 
 
 @app.post("/internships", response_model=InternshipResponse, status_code=201, tags=["internships"])
-def create_internship(payload: InternshipCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_internship(payload: InternshipCreate, key: str | None = Query(default=None), db: Session = Depends(get_db)):
+    check_ingestion_key(key)
     if payload.stipend_min is not None and payload.stipend_max is not None and payload.stipend_min > payload.stipend_max:
         raise HTTPException(status_code=422, detail="Minimum stipend cannot exceed maximum stipend")
     item = Internship(**payload.model_dump(mode="json"))
