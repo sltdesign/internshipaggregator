@@ -9,7 +9,7 @@ An India-first, student-focused internship discovery platform. BUDDY collects li
 - Internship discovery with keyword, location, company, work-mode and stipend filters.
 - Internship detail endpoint and original-source application links.
 - Save/unsave internships and view a student's saved list.
-- Opt-in Greenhouse and Lever public job-board adapters.
+- Opt-in Greenhouse, Lever and Ashby public job-board adapters.
 - Configurable scheduled source polling (every six hours by default when sources are configured).
 - Automatic reactivation of refreshed listings and deactivation of listings missing from a successful full source snapshot.
 - Ingestion logs and interactive API documentation.
@@ -83,6 +83,7 @@ Set VITE_API_URL if the API is not at http://localhost:8000.
 | GET | /users/me/saved | List saved internships |
 | POST | /admin/ingest/greenhouse/{board_token} | Import from a permitted Greenhouse board |
 | POST | /admin/ingest/lever/{site} | Import from a permitted Lever site |
+| POST | /admin/ingest/ashby/{board_name} | Import from a permitted Ashby board |
 | GET | /admin/ingestion-logs | View recent ingestion runs |
 
 Admin ingestion endpoints require `INGESTION_API_KEY` configured on the server and supplied using the `X-Ingestion-Key` HTTP header. Never put this key in a URL or expose it in browser-side code.
@@ -91,7 +92,7 @@ Admin ingestion endpoints require `INGESTION_API_KEY` configured on the server a
 
 The Greenhouse and Lever adapters are opt-in. Configure a board/site only after confirming that the source permits this use. Public accessibility is not blanket permission to republish. Respect provider terms, rate limits, robots policies and access controls. Do not scrape behind logins or bypass CAPTCHAs.
 
-The current adapters filter titles containing “intern”. They store listing metadata and the original application URL, not the employer's full job-description text. Each board/site must be explicitly configured and reviewed before use; no third-party boards are enabled by default. For a starter example, `groww` is a Greenhouse board whose official careers page currently lists a Content Intern role; verify the employer's terms before enabling it. Set comma-separated board/site identifiers in `BUDDY_GREENHOUSE_BOARDS` and `BUDDY_LEVER_SITES` in your local `.env` file. When at least one source is configured, the API starts a background poll one minute after startup and repeats every `INGESTION_INTERVAL_HOURS` (default six hours). The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring.
+The current adapters filter titles containing “intern”. They store listing metadata and the original application URL, not the employer's full job-description text. Each board/site must be explicitly configured and reviewed before use; no third-party boards are enabled by default. For a starter example, `groww` is a Greenhouse board whose official careers page currently lists a Content Intern role; verify the employer's terms before enabling it. Set comma-separated board/site identifiers in `BUDDY_GREENHOUSE_BOARDS`, `BUDDY_LEVER_SITES` and `BUDDY_ASHBY_BOARDS` in your local `.env` file. When at least one source is configured, the API starts a background poll one minute after startup and repeats every `INGESTION_INTERVAL_HOURS` (default six hours). The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring.
 
 ## Before production
 
