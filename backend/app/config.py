@@ -12,3 +12,9 @@ CORS_ORIGINS = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:5
 
 if APP_ENV == "production" and (JWT_SECRET == "CHANGE_THIS_SECRET_BEFORE_DEPLOYMENT" or len(JWT_SECRET) < 32):
     raise RuntimeError("Production requires a unique JWT_SECRET of at least 32 characters")
+
+GREENHOUSE_BOARDS = [x.strip() for x in os.getenv("BUDDY_GREENHOUSE_BOARDS", "").split(",") if x.strip()]
+LEVER_SITES = [x.strip() for x in os.getenv("BUDDY_LEVER_SITES", "").split(",") if x.strip()]
+INGESTION_INTERVAL_HOURS = int(os.getenv("INGESTION_INTERVAL_HOURS", "6"))
+if INGESTION_INTERVAL_HOURS < 1:
+    raise RuntimeError("INGESTION_INTERVAL_HOURS must be at least 1")
