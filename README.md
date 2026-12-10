@@ -21,7 +21,7 @@ An India-first, student-focused internship discovery platform. BUDDY collects li
 - Frontend: React, TypeScript, Vite
 - Backend: Python 3.12, FastAPI, SQLAlchemy 2.x
 - Database: PostgreSQL 16
-- Ingestion: HTTPX adapters for permitted Greenhouse and Lever board endpoints
+- Ingestion: HTTPX adapters for permitted Greenhouse, Lever and Ashby public job-board endpoints
 - Containers: Docker Compose
 
 ## Run the complete app locally
@@ -90,9 +90,9 @@ Admin ingestion endpoints require `INGESTION_API_KEY` configured on the server a
 
 ## Ingestion limitations
 
-The Greenhouse and Lever adapters are opt-in. Configure a board/site only after confirming that the source permits this use. Public accessibility is not blanket permission to republish. Respect provider terms, rate limits, robots policies and access controls. Do not scrape behind logins or bypass CAPTCHAs.
+The Greenhouse, Lever and Ashby adapters are opt-in. Configure a board/site only after confirming that the source permits this use. Public accessibility is not blanket permission to republish. Respect provider terms, rate limits, robots policies and access controls. Do not scrape behind logins or bypass CAPTCHAs.
 
-The current adapters filter titles containing “intern”. They store listing metadata and the original application URL, not the employer's full job-description text. Each board/site must be explicitly configured and reviewed before use; no third-party boards are enabled by default. For a starter example, `groww` is a Greenhouse board whose official careers page currently lists a Content Intern role; verify the employer's terms before enabling it. Set comma-separated board/site identifiers in `BUDDY_GREENHOUSE_BOARDS`, `BUDDY_LEVER_SITES` and `BUDDY_ASHBY_BOARDS` in your local `.env` file. When at least one source is configured, the API starts a background poll one minute after startup and repeats every `INGESTION_INTERVAL_HOURS` (default six hours). The MVP still needs richer classification, canonical cross-source deduplication, scheduled polling, expiry checks, source-specific company-name mapping and monitoring.
+The current adapters include roles whose title or (for Ashby) employment type identifies them as internships. They store listing metadata and the original application URL, not the employer's full job-description text. Each board/site must be explicitly configured and reviewed before use; no third-party boards are enabled by default. For a starter example, `groww` is a Greenhouse board whose official careers page currently lists a Content Intern role; verify the employer's terms before enabling it. Set comma-separated board/site identifiers in `BUDDY_GREENHOUSE_BOARDS`, `BUDDY_LEVER_SITES` and `BUDDY_ASHBY_BOARDS` in your local `.env` file. When at least one source is configured, the API starts a background poll one minute after startup and repeats every `INGESTION_INTERVAL_HOURS` (default six hours). The MVP still needs richer internship classification, canonical cross-source deduplication, source-specific company-name mapping and production monitoring.
 
 ## Before production
 
