@@ -35,6 +35,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
   const [mode, setMode] = useState("");
+  const [minStipend, setMinStipend] = useState("");
   const [page, setPage] = useState<"discover" | "saved">("discover");
   const [authMode, setAuthMode] = useState<"login" | "register">("register");
   const [authOpen, setAuthOpen] = useState(false);
@@ -52,6 +53,8 @@ export default function App() {
       if (query.trim()) params.set("q", query.trim());
       if (location.trim()) params.set("location", location.trim());
       if (mode) params.set("work_mode", mode);
+      if (minStipend.trim()) params.set("min_stipend", minStipend.trim());
+      params.set("page_size", "100");
       const data = await request<Internship[]>(`/internships?${params.toString()}`);
       setItems(data);
     } catch (e) {
@@ -59,7 +62,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [query, location, mode]);
+  }, [query, location, mode, minStipend]);
 
   useEffect(() => { void loadItems(); }, [loadItems]);
 
@@ -161,6 +164,7 @@ export default function App() {
           <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Work mode">
             <option value="">All work modes</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option>
           </select>
+          <div className="search-field stipend-field"><span>₹</span><input type="number" min="0" value={minStipend} onChange={(e) => setMinStipend(e.target.value)} placeholder="Min stipend" aria-label="Minimum monthly stipend in INR" /></div>
           <button className="primary-btn search-btn" onClick={() => void loadItems()}>Search internships <span>→</span></button>
         </section>
 
