@@ -29,14 +29,15 @@ An India-first, student-focused internship discovery platform. BUDDY collects li
 Requirements: Docker Desktop with Linux containers enabled.
 
 1. Clone this repository.
-2. From the repository root, run:
+2. Copy `.env.example` to `.env` (the included values are for local development only).
+3. From the repository root, run:
 
    ```bash
    docker compose up --build
    ```
 
-3. Open the web app at http://localhost:5173.
-4. Open API documentation at http://localhost:8000/docs.
+4. Open the web app at http://localhost:5173.
+5. Open API documentation at http://localhost:8000/docs.
 
 The API container waits for PostgreSQL to become healthy. SQLAlchemy creates the MVP tables at API startup. The `/health` endpoint checks both the API process and database connection.
 
