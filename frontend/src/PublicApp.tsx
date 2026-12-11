@@ -35,7 +35,7 @@ export default function PublicApp(){
   return items.filter(item=>{
    const text=[item.title,item.company_name,item.description||"",item.location||""].join(" ").toLowerCase();
    if(q&&!text.includes(q))return false;
-   if(preferences.location&&!(item.location||"").toLowerCase().includes(preferences.location.toLowerCase())&&!(item.work_mode||"").toLowerCase().includes("remote"))return false;
+   if(preferences.location&&!(item.location||"").toLowerCase().includes(preferences.location.toLowerCase())&&(item.work_mode||"").toLowerCase()!=="remote")return false;
    if(preferences.workMode&&item.work_mode.toLowerCase()!==preferences.workMode)return false;
    if(preferences.minStipend&&Number(item.stipend_max??item.stipend_min??0)<Number(preferences.minStipend))return false;
    if(preferences.skills.length&&!preferences.skills.some(skill=>text.includes(skill.toLowerCase())))return false;
